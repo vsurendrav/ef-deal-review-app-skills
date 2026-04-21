@@ -1,0 +1,69 @@
+name: validate_takedown_collateral_codes
+version: 1.0.0
+tier: 1
+
+execution:
+  agent: integration_agent
+  # No mcp_server declared — agent discovers and selects tools from its bound fleet
+
+inputs:
+  takedown_id:
+    type: string
+    required: true
+
+required_output:
+  conditions:
+    all_assets_have_codes: bool
+    all_codes_valid: bool
+  artifact:
+    total_assets: int
+    missing_code_asset_ids: list
+    invalid_code_asset_ids: list
+    asset_code_map: object
+
+success_criteria:
+  - every asset associated with the takedown has a non-empty collateral_code
+  - every present collateral_code passes taxonomy validation
+
+invariants:
+  - read-only — do not call any tool that mutates state
+  - empty string is NOT a valid code; treat as missing
+  - report missing and invalid separately; never conflate them
+
+reflection:
+  critic_rubric: |
+    Evaluate the generator's validation artifact:
+    1. Did the agent enumerate every asset associated with the takedown?
+    2. Are missing and invalid codes reported separately?
+    3. Does asset_code_map include an entry for every asset?
+    4. Are conditions.all_assets_have_codes and all_codes_valid consistent with the lists?
+    5. Did the agent use only read-only tools?
+    Score 0.0-1.0. Flag any invariant breach as a BLOCKER.
+  score_thresholds:
+    accept: 0.88
+    retry: 0.65
+    escalate: 0.45
+  max_retries: 2
+
+verification:
+  description: Independently verify all assets under takedown have populated, valid collateral codes
+  criteria:
+    - list assets independently via read-only tools
+    - confirm missing_code_asset_ids matches ground truth
+    - confirm asset_code_map values match ground truth
+
+hitl:
+  mandatory: false
+  triggers:
+    - verifier_disagrees_with_generator
+
+goal: |
+  Determine whether every asset linked to the given takedown has a
+  populated, taxonomy-valid collateral code. Report exactly which
+  assets fail and why.
+
+notes: |
+  Your tool fleet provides capabilities for querying takedowns, listing
+  their associated assets, reading asset fields, and validating codes
+  against the institution's taxonomy. Use whatever combination of tools
+  produces complete and correct results.

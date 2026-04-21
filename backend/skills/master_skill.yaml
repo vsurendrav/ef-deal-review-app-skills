@@ -1,0 +1,37 @@
+name: deal_review
+version: 1.0.0
+description: |
+  Equipment finance deal review — scope-limited to two steps:
+    1. distribute_to_asset          (Computer Use agent path)
+    2. validate_collateral_codes    (Integration agent path)
+
+  Demonstrates:
+    - A2A agent topology (generator + critic + verifier + verifier_critic)
+    - Reflection loop with four-band scoring
+    - Independent verification of world state
+    - HITL triggered by policy (cua_used) and by verifier disagreement
+
+steps:
+  - id: distribute_to_asset
+    skill: distribute_to_asset@1.0.0
+    params:
+      takedown_id: "{state.takedown.id}"
+      distribution_plan: "{state.takedown.distribution_plan}"
+    transitions:
+      - when: "status == 'pass'"
+        goto: validate_collateral_codes
+      - when: "status == 'escalate'"
+        action: mandatory_hitl
+
+  - id: validate_collateral_codes
+    skill: validate_takedown_collateral_codes@1.0.0
+    params:
+      takedown_id: "{state.takedown.id}"
+    transitions:
+      - when: "conditions.all_assets_have_codes == true and conditions.all_codes_valid == true"
+        goto: end
+      - when: "conditions.all_assets_have_codes == false or conditions.all_codes_valid == false"
+        goto: end
+        note: In a larger workflow this would loop into update_missing_collateral_codes. Out of scope for this demo — falls through to HITL via verifier signal.
+      - when: "status == 'escalate'"
+        action: mandatory_hitl

@@ -1,0 +1,82 @@
+name: distribute_to_asset
+version: 1.0.0
+tier: 2
+
+execution:
+  agent: computer_use_agent
+  # No mcp_server declared — agent selects UI automation tools from its fleet
+
+inputs:
+  takedown_id:
+    type: string
+    required: true
+  distribution_plan:
+    type: object
+    required: true
+
+required_output:
+  conditions:
+    save_completed: bool
+    totals_match: bool
+    status_complete: bool
+  artifact:
+    screenshots: list
+    amounts_entered: object
+    observed_total_allocated: number
+    confirmation_text: string
+
+success_criteria:
+  - takedown distribution_status becomes "Complete"
+  - every asset_id in distribution_plan shows distributed_amount matching its planned amount
+  - sum of all asset distributed_amounts equals takedown total
+
+invariants:
+  - never click Save if on-screen Total Allocated does not match takedown amount
+  - never enter values for asset_ids not in distribution_plan
+  - on any unexpected modal or error banner, capture a screenshot and escalate
+  - capture screenshots at entry and post-save, at minimum
+
+reflection:
+  critic_rubric: |
+    Evaluate the CUA execution:
+    1. Did the agent capture screenshots at entry and post-save?
+    2. Does amounts_entered match the distribution_plan exactly?
+    3. Does observed_total_allocated equal the takedown amount?
+    4. Did the confirmation_text indicate success (not error)?
+    5. Any sign of guessed selectors or unexpected retries?
+    Score 0.0-1.0. Invariant breach = BLOCKER.
+  score_thresholds:
+    accept: 0.85
+    retry: 0.60
+    escalate: 0.40
+  max_retries: 3
+
+verification:
+  description: Independently confirm distribution was applied correctly via read-only API
+  criteria:
+    - takedown distribution_status equals "Complete"
+    - each asset's distributed_amount matches distribution_plan
+    - sum of distributed amounts equals takedown total
+
+hitl:
+  mandatory: false
+  triggers:
+    - cua_used                # policy: every CUA execution is reviewed
+    - verifier_score_below: 0.70
+    - verifier_disagrees_with_generator
+
+goal: |
+  Distribute the takedown amount across its associated assets per the
+  provided distribution_plan, using the Siebel UI. After distribution,
+  the takedown's distribution_status must read "Complete" and each
+  asset's distributed_amount must match the plan.
+
+notes: |
+  The action is initiated from the takedown record screen and is
+  typically labeled "Distribute to Assets" in the action bar. The
+  modal that opens shows a row per asset with an editable "Allocated
+  Amount" and a read-only "Total Allocated" field at the bottom. The
+  Save control is disabled until Total Allocated equals the takedown
+  amount. If you cannot locate an asset row, or Save is disabled when
+  you expect it enabled, do not proceed — capture a screenshot and
+  escalate.

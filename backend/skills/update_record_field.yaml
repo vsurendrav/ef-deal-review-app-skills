@@ -1,0 +1,76 @@
+name: update_record_field
+version: 2.1.0
+tier: 1
+
+execution:
+  agent: integration_agent
+  # No mcp_server declared — agent selects tools from its fleet
+
+parameters:
+  entity:
+    type: string
+    enum: [Equipment, Asset, Borrower, Guarantor, Takedown, Quote]
+    required: true
+  field:
+    type: string
+    required: true
+  value_source:
+    type: string
+    required: true
+  validation_regex:
+    type: string
+    required: false
+  loop_over:
+    type: string
+    required: false
+
+required_output:
+  conditions:
+    all_updates_applied: bool
+    any_already_correct: bool
+  artifact:
+    updates: list
+
+success_criteria:
+  - every entity in loop_over has the field set to the expected value
+  - every update uses an idempotency key
+  - old and new values are recorded for audit
+
+invariants:
+  - if validation_regex is provided, values failing it are skipped with failure marker
+  - never overwrite a non-empty field with empty unless explicitly allowed
+  - always use idempotency keys on writes
+
+reflection:
+  critic_rubric: |
+    Evaluate the update artifact:
+    1. Does every entity in the loop have an update entry?
+    2. Were idempotency keys recorded?
+    3. Are old and new values captured for audit?
+    4. Were validation regex rules honored?
+    Score 0.0-1.0.
+  score_thresholds:
+    accept: 0.85
+    retry: 0.60
+    escalate: 0.40
+  max_retries: 2
+
+verification:
+  description: Independently re-read each updated entity and confirm field equals expected value
+  criteria:
+    - every entity in loop_over now has field == expected value
+
+hitl:
+  mandatory: false
+  triggers:
+    - verifier_disagrees_with_generator
+
+goal: |
+  Update the specified field on the specified entity (or entities if
+  loop_over is provided) with the value resolved from deal state at
+  value_source. Confirm success and record old/new values for audit.
+
+notes: |
+  If a field already matches the expected value, mark already_correct
+  and do not issue an update. Use idempotency keys derived from deal
+  context so retries are safe.
